@@ -17,6 +17,10 @@ no account, no cloud service and no runtime to install.
 - **Your style:** light and dark themes, adjustable text size
 - **Stays out of the way:** notifications, a tray icon and optional start with Windows
 
+![Contacts](docs/contacts.png)
+
+![Emoji picker](docs/emoji-picker.png)
+
 ![A light theme](docs/light-theme.png)
 
 ![USSD codes with a menu](docs/ussd-codes.png)
