@@ -93,6 +93,7 @@ cargo build --release
 | Surface Go 2 | x64 |
 | ThinkPad T14s Gen 4 | x64 |
 
+Those tests were of version 1.0.0; scheduled sending in 2.0.0 is new and has not yet been tried on them.
 Reports from other devices and networks are welcome.
 
 ## Licence
