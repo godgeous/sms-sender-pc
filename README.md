@@ -20,7 +20,7 @@ Many laptops and tablets have a mobile broadband modem, but no comfortable way t
 for text messages. Simple SMS is a small, modern app for exactly that. No phone to pair,
 no account, no cloud service and no runtime to install.
 
-![Conversations in the dark theme](docs/conversations.png)
+![Simple SMS: only 2 MB](docs/1-hero.png)
 
 ## What it does
 
@@ -32,7 +32,7 @@ no account, no cloud service and no runtime to install.
 - **Your style:** light and dark themes, adjustable text size
 - **Stays out of the way:** notifications, a tray icon and optional start with Windows
 
-![Choosing when to send](docs/send-later.png)
+![Send later](docs/2-send-later.png)
 
 ![A scheduled message waiting to go](docs/scheduled-message.png)
 
@@ -40,9 +40,11 @@ no account, no cloud service and no runtime to install.
 
 ![Emoji picker](docs/emoji-picker.png)
 
-![A light theme](docs/light-theme.png)
+![Light and dark themes](docs/3-light-theme.png)
 
-![USSD codes with a menu](docs/ussd-codes.png)
+![USSD codes, with some providers](docs/5-ussd.png)
+
+![The About page](docs/6-about.png)
 
 *The screenshots show demo mode with invented data.*
 
