@@ -9,6 +9,7 @@
 
 | Version | What you get |
 |---|---|
+| 2.0.1 | Latest: scheduled SMS, and a second way of reaching USSD with clearer error messages |
 | 2.0.0 | Everything, including scheduled (delayed) SMS |
 | 1.0.0 | The same app without scheduled SMS |
 
@@ -26,7 +27,7 @@ no account, no cloud service and no runtime to install.
 - **Reliable sending:** messages wait in a queue until the modem is ready, and failed ones can be retried
 - **Send later:** schedule a message for a date and time (version 2)
 - **Contacts:** save names and notes, with country flags for phone numbers
-- **USSD codes:** check balances and data, answer menus, keep favourites and recent replies
+- **USSD codes:** check balances and data, answer menus, keep favourites and recent replies (depends on your provider)
 - **Your style:** light and dark themes, adjustable text size
 - **Stays out of the way:** notifications, a tray icon and optional start with Windows
 
@@ -93,7 +94,10 @@ cargo build --release
 | Surface Go 2 | x64 |
 | ThinkPad T14s Gen 4 | x64 |
 
-Versions 1.0.0 and 2.0.0, including scheduled sending, have been tested on these devices.
+SMS, including scheduled sending, has been tested on these devices.
+
+**USSD codes do not work with every service provider.** Some providers still allow them; with others
+you will see an error message even though SMS works.
 Reports from other devices and networks are welcome.
 
 ## Licence
