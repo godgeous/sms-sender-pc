@@ -58,6 +58,8 @@ pub enum Hit {
     TogglePanel,
     ThemeMenu,
     SizeMenu,
+    About,
+    Website,
     ScheduleOpen,
     ScheduleIn(i64),
     ScheduleTomorrow,
@@ -115,6 +117,7 @@ pub enum Overlay {
     Emoji,
     Ussd,
     Schedule,
+    About,
     ThemeMenu,
     SizeMenu,
     /// Message id and where it was right-clicked.
@@ -554,6 +557,7 @@ impl App {
                 | Hit::ScheduleIn(_)
                 | Hit::ScheduleTomorrow
                 | Hit::ScheduleConfirm
+                | Hit::Website
                 | Hit::UssdSend
                 | Hit::UssdAnswer
                 | Hit::UssdCancel
@@ -606,6 +610,11 @@ impl App {
                 Overlay::Confirm(Confirm::Threads(keys, _)) => self.delete_threads(&keys),
                 _ => {}
             },
+            Hit::About => self.overlay = Overlay::About,
+            Hit::Website => {
+                self.overlay = Overlay::None;
+                super::window::open_website(self.window);
+            }
             Hit::ScheduleOpen => {
                 self.fill_schedule(chrono::Local::now() + chrono::Duration::hours(1));
                 self.overlay = Overlay::Schedule;

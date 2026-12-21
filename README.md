@@ -9,7 +9,8 @@
 
 | Version | What you get |
 |---|---|
-| 2.0.1 | Latest: scheduled SMS, and a second way of reaching USSD with clearer error messages |
+| 2.1.0 | Latest: adds an About page, with puns |
+| 2.0.1 | Scheduled SMS, and a second way of reaching USSD with clearer error messages |
 | 2.0.0 | Everything, including scheduled (delayed) SMS |
 | 1.0.0 | The same app without scheduled SMS |
 

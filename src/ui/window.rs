@@ -188,6 +188,14 @@ fn popup(window: HWND, items: &[(&str, bool)]) -> Option<usize> {
     }
 }
 
+/// Opens the project page in the user's browser.
+pub fn open_website(window: HWND) {
+    let url = w!("https://github.com/godgeous/sms-sender-pc");
+    unsafe {
+        windows::Win32::UI::Shell::ShellExecuteW(Some(window), w!("open"), url, None, None, SW_SHOWNORMAL);
+    }
+}
+
 pub fn copy_to_clipboard(window: HWND, text: &str) {
     let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
     unsafe {

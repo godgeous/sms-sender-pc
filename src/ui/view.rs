@@ -174,6 +174,7 @@ impl App {
             }
             Overlay::Confirm(what) => Some(self.confirm_panel(&what, width, height)),
             Overlay::Schedule => Some(self.schedule_panel(&mut frame, right)),
+            Overlay::About => Some(self.about_panel(width, height)),
             Overlay::Ussd => {
                 self.ussd_panel(&mut frame, width, height);
                 None
@@ -258,6 +259,7 @@ impl App {
             .min_by(|a, b| (a.1 - self.text_size).abs().total_cmp(&(b.1 - self.text_size).abs()))
             .map_or("Medium", |s| s.0);
         let buttons = [
+            ("ℹ About".to_string(), Hit::About, false),
             ("👥 Contacts".to_string(), Hit::ShowContacts, false),
             ("💬 Messages".to_string(), Hit::ShowMessages, false),
             ("💳 USSD codes".to_string(), Hit::OpenUssd, false),
@@ -795,6 +797,51 @@ impl App {
         let note = if self.schedule_error.is_empty() { "The app must be running then." } else { &self.schedule_error };
         let colour = if self.schedule_error.is_empty() { t.secondary } else { 0xE5484D };
         self.canvas.line(note, Rect::new(inner.x, y, inner.w, lh), self.small(), colour, Align::Left);
+        panel
+    }
+
+    fn about_panel(&mut self, width: f32, height: f32) -> Rect {
+        const PUNS: [&str; 6] = [
+            "Text appeal, straight from your own SIM.",
+            "About 2 MB. We went on a diet so your disk didn't have to.",
+            "Send later: professional procrastination, now with a timestamp.",
+            "USSD codes: some providers answer. The rest are playing hard to *#.",
+            "No cloud, no account, no drama. The only thing in the air is your signal.",
+            "We never leave you on read. We can't: SMS doesn't tell.",
+        ];
+        let t = self.theme;
+        let lh = self.line_height();
+        let w = 460.0f32.min(width - 32.0);
+        let text_width = w - 40.0;
+        let heights: Vec<f32> = PUNS.iter().map(|p| self.canvas.measure(p, self.font(), text_width).1).collect();
+        let h = (heights.iter().sum::<f32>() + PUNS.len() as f32 * GAP + lh * 8.0 + 84.0).min(height - 16.0);
+        let panel = Rect::new((width - w) / 2.0, (height - h) / 2.0, w, h);
+        self.canvas.fill(panel, t.card, 10.0);
+        self.canvas.stroke(panel, mix(t.stroke, t.text, 30), 10.0);
+        self.hit(panel, Hit::None);
+        let x = panel.x + 20.0;
+        let mut y = panel.y + 18.0;
+
+        let heading = Font { size: self.text_size + 8.0, bold: true };
+        self.canvas.line("💬 Simple SMS", Rect::new(x, y, text_width, lh * 1.6), heading, t.text, Align::Left);
+        y += lh * 1.6 + 2.0;
+        let version = concat!("Version ", env!("CARGO_PKG_VERSION"));
+        self.canvas.line(version, Rect::new(x, y, text_width, lh), self.small(), t.secondary, Align::Left);
+        y += lh + 14.0;
+        for (pun, ph) in PUNS.iter().zip(heights) {
+            self.canvas.text(pun, Rect::new(x, y, text_width, ph), self.font(), t.text);
+            y += ph + GAP;
+        }
+        y += 6.0;
+        let credit = "Made by godgeous, with Claude. Free and open source (MIT).";
+        self.canvas.line(credit, Rect::new(x, y, text_width, lh), self.small(), t.secondary, Align::Left);
+        y += lh;
+        let star = "Found it useful? Toss us a ⭐ on GitHub. It costs less than an SMS and there are no roaming charges.";
+        let (_, star_height) = self.canvas.measure(star, self.small(), text_width);
+        self.canvas.text(star, Rect::new(x, y + 4.0, text_width, star_height), self.small(), t.text);
+        let button = lh + 12.0;
+        let site = self.button_width("View on GitHub");
+        self.button(Rect::new(x, panel.bottom() - button - 16.0, site, button), "View on GitHub", Hit::Website, true, true);
         panel
     }
 
