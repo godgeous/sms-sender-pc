@@ -14,7 +14,7 @@ pub const COUNTRY_SETTING: &str = "phone.countryCode";
 const KEY_COUNTRY_SETTING: &str = "phone.peerKeyCountryCode";
 
 const COLUMNS: &str =
-    "Id, ToNumber, FromNumber, Body, CreatedAt, SentAt, Status, RetryCount, ErrorMessage, NextAttemptAt, ReadAt";
+    "Id, ToNumber, FromNumber, Body, CreatedAt, SentAt, Status, RetryCount, ErrorMessage, NextAttemptAt, ReadAt, ScheduledAt";
 
 pub type Result<T> = rusqlite::Result<T>;
 
@@ -99,6 +99,9 @@ impl Repo {
                 "ALTER TABLE SmsMessages ADD COLUMN ReadAt TEXT; UPDATE SmsMessages SET ReadAt = CreatedAt;",
             )?;
         }
+        if !self.has_column("SmsMessages", "ScheduledAt")? {
+            tx.execute_batch("ALTER TABLE SmsMessages ADD COLUMN ScheduledAt TEXT;")?;
+        }
         for column in ["Title", "Address"] {
             if !self.has_column("Contacts", column)? {
                 tx.execute_batch(&format!("ALTER TABLE Contacts ADD COLUMN {column} TEXT NOT NULL DEFAULT '';"))?;
@@ -156,7 +159,7 @@ impl Repo {
     /// Ordering compares timestamp text, so every row has to be in UTC.
     fn normalise_timestamps(&self) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        for column in ["CreatedAt", "SentAt", "NextAttemptAt"] {
+        for column in ["CreatedAt", "SentAt", "NextAttemptAt", "ScheduledAt"] {
             let rows: Vec<(i64, String)> = tx
                 .prepare(&format!(
                     "SELECT Id, {column} FROM SmsMessages
@@ -195,8 +198,8 @@ impl Repo {
         let read = if m.is_incoming() { m.read_at } else { m.read_at.or(Some(m.created_at)) };
         self.conn.execute(
             "INSERT INTO SmsMessages
-                (ToNumber, FromNumber, Body, CreatedAt, SentAt, Status, RetryCount, ErrorMessage, NextAttemptAt, PeerKey, ReadAt)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                (ToNumber, FromNumber, Body, CreatedAt, SentAt, Status, RetryCount, ErrorMessage, NextAttemptAt, PeerKey, ReadAt, ScheduledAt)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 m.to,
                 m.from,
@@ -209,6 +212,7 @@ impl Repo {
                 m.next_attempt_at.map(to_text),
                 phone::to_key(m.peer(), &self.home),
                 read.map(to_text),
+                m.scheduled_at.map(to_text),
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -217,14 +221,15 @@ impl Repo {
     /// Saves the outcome of a send attempt. A row deleted meanwhile is simply not there.
     pub fn update_delivery(&self, m: &Message) -> Result<()> {
         self.conn.execute(
-            "UPDATE SmsMessages SET SentAt = ?1, Status = ?2, RetryCount = ?3, ErrorMessage = ?4, NextAttemptAt = ?5
-             WHERE Id = ?6",
+            "UPDATE SmsMessages SET SentAt = ?1, Status = ?2, RetryCount = ?3, ErrorMessage = ?4, NextAttemptAt = ?5,
+             ScheduledAt = ?6 WHERE Id = ?7",
             params![
                 m.sent_at.map(to_text),
                 m.status as i64,
                 m.retry_count,
                 m.error,
                 m.next_attempt_at.map(to_text),
+                m.scheduled_at.map(to_text),
                 m.id
             ],
         )?;
@@ -269,8 +274,16 @@ impl Repo {
 
     pub fn retry_failed(&self, id: i64) -> Result<bool> {
         Ok(self.conn.execute(
-            "UPDATE SmsMessages SET Status = 0, RetryCount = 0, ErrorMessage = '', NextAttemptAt = NULL
-             WHERE Id = ?1 AND Status = 3",
+            "UPDATE SmsMessages SET Status = 0, RetryCount = 0, ErrorMessage = '', NextAttemptAt = NULL,
+             ScheduledAt = NULL WHERE Id = ?1 AND Status = 3",
+            [id],
+        )? > 0)
+    }
+
+    /// Removes a scheduled message, unless it has already started to go out.
+    pub fn cancel_scheduled(&self, id: i64) -> Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM SmsMessages WHERE Id = ?1 AND Status = 0 AND ScheduledAt IS NOT NULL",
             [id],
         )? > 0)
     }
@@ -428,5 +441,6 @@ fn read_message(r: &Row) -> Result<Message> {
         error: r.get(8)?,
         next_attempt_at: time(9)?,
         read_at: time(10)?,
+        scheduled_at: time(11)?,
     })
 }

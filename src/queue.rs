@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::model::{now, Message, Status};
+use crate::model::{now, Message, Status, Time};
 use crate::repo::{Repo, Result};
 use crate::send::SendResult;
 
@@ -23,6 +23,8 @@ pub struct Timing {
     pub base_delay: Duration,
     pub not_ready_delay: Duration,
     pub max_not_ready: Duration,
+    /// A scheduled message later than this is held for the user to decide.
+    pub late_limit: Duration,
 }
 
 impl Default for Timing {
@@ -32,6 +34,7 @@ impl Default for Timing {
             base_delay: Duration::from_secs(5),
             not_ready_delay: Duration::from_secs(15),
             max_not_ready: Duration::from_secs(30 * 60),
+            late_limit: Duration::from_secs(10 * 60),
         }
     }
 }
@@ -65,6 +68,14 @@ impl Queue {
 
     pub fn enqueue(&self, to: &str, body: &str) -> Result<i64> {
         let id = lock(&self.repo).insert(&Message::outgoing(to, body))?;
+        self.wake();
+        Ok(id)
+    }
+
+    /// Holds the message until `at`.
+    pub fn enqueue_at(&self, to: &str, body: &str, at: Time) -> Result<i64> {
+        let message = Message { scheduled_at: Some(at), next_attempt_at: Some(at), ..Message::outgoing(to, body) };
+        let id = lock(&self.repo).insert(&message)?;
         self.wake();
         Ok(id)
     }
@@ -122,7 +133,8 @@ fn run(
                 Ok(Some(next)) => Some(
                     next.and_then(|t| (t - now()).to_std().ok())
                         .map_or(Duration::from_secs(1), |d| d + Duration::from_millis(1))
-                        .min(Duration::from_secs(3600)),
+                        // Timers do not count time asleep, so look at the clock often.
+                        .min(Duration::from_secs(30)),
                 ),
                 Err(_) => Some(Duration::from_secs(5)),
             },
@@ -146,8 +158,25 @@ fn attempt(
     changed: &impl Fn(),
     mut m: Message,
 ) -> Result<()> {
-    m.status = Status::Sending;
-    lock(repo).update_delivery(&m)?;
+    {
+        // Claimed under one lock, so a message cancelled meanwhile is never sent.
+        let repo = lock(repo);
+        if !repo.by_id(m.id)?.is_some_and(|row| row.status == Status::Pending) {
+            return Ok(());
+        }
+        let late = m.scheduled_at.and_then(|at| (now() - at).to_std().ok());
+        if late.is_some_and(|late| late > timing.late_limit) {
+            m.status = Status::Failed;
+            m.error = "Not sent: its scheduled time was missed. Press Retry to send it now.".into();
+            m.next_attempt_at = None;
+            repo.update_delivery(&m)?;
+            drop(repo);
+            changed();
+            return Ok(());
+        }
+        m.status = Status::Sending;
+        repo.update_delivery(&m)?;
+    }
     changed();
 
     // The lock is not held here: the modem can take many seconds.
@@ -161,7 +190,7 @@ fn attempt(
             m.next_attempt_at = None;
         }
         SendResult::NotReady(reason) => {
-            let waited = (now() - m.created_at).to_std().unwrap_or_default();
+            let waited = (now() - m.scheduled_at.unwrap_or(m.created_at)).to_std().unwrap_or_default();
             if waited > timing.max_not_ready {
                 m.status = Status::Failed;
                 m.error = format!(

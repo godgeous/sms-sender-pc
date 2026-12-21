@@ -52,6 +52,8 @@ pub struct Message {
     pub error: String,
     pub next_attempt_at: Option<Time>,
     pub read_at: Option<Time>,
+    /// Set only for a message the user asked to have sent later.
+    pub scheduled_at: Option<Time>,
 }
 
 impl Message {
@@ -68,6 +70,7 @@ impl Message {
             error: String::new(),
             next_attempt_at: None,
             read_at: None,
+            scheduled_at: None,
         }
     }
 

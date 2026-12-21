@@ -134,6 +134,7 @@ fn run(demo: bool, hidden: bool) -> Result<(), String> {
         status: String::new(),
         notice: String::new(),
         ussd: Default::default(),
+        schedule_error: String::new(),
         overlay: Overlay::None,
         scroll: Scroll::default(),
         dragging: None,

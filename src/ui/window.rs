@@ -467,6 +467,7 @@ pub fn run(window: HWND) {
                         Some(Field::Ussd) => Hit::UssdSend,
                         Some(Field::UssdAnswer) => Hit::UssdAnswer,
                         Some(Field::UssdName) => Hit::UssdFavourite,
+                        Some(Field::ScheduleDate | Field::ScheduleTime) => Hit::ScheduleConfirm,
                         _ => return false,
                     };
                     a.click(hit, false, false);

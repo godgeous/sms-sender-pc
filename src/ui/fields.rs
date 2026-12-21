@@ -25,9 +25,11 @@ pub enum Field {
     Ussd,
     UssdName,
     UssdAnswer,
+    ScheduleDate,
+    ScheduleTime,
 }
 
-const ALL: [(Field, &str, bool); 12] = [
+const ALL: [(Field, &str, bool); 14] = [
     (Field::Search, "Search name or number...", false),
     (Field::Recipient, "+84... or 0...", false),
     (Field::Composer, "Type a message...", true),
@@ -40,6 +42,8 @@ const ALL: [(Field, &str, bool); 12] = [
     (Field::Ussd, "*101#", false),
     (Field::UssdName, "Name (optional)", false),
     (Field::UssdAnswer, "Your answer, e.g. 1", false),
+    (Field::ScheduleDate, "dd/mm/yyyy", false),
+    (Field::ScheduleTime, "hh:mm", false),
 ];
 
 pub const CONTACT_FIELDS: [(Field, &str, f32); 6] = [

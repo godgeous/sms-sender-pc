@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use simplesms::model::{Contact, Conversation, Message};
 use simplesms::queue::{lock, Queue, SharedRepo};
-use simplesms::send::{default_balance_code, is_plausible_ussd};
+use simplesms::send::{default_balance_code, is_plausible_ussd, parse_schedule};
 use simplesms::ussd::{self, Entry, Favourite};
 use windows::Win32::Foundation::HWND;
 
@@ -58,6 +58,11 @@ pub enum Hit {
     TogglePanel,
     ThemeMenu,
     SizeMenu,
+    ScheduleOpen,
+    ScheduleIn(i64),
+    ScheduleTomorrow,
+    ScheduleConfirm,
+    Unschedule(i64),
     OpenUssd,
     UssdSend,
     UssdAnswer,
@@ -109,6 +114,7 @@ pub enum Overlay {
     None,
     Emoji,
     Ussd,
+    Schedule,
     ThemeMenu,
     SizeMenu,
     /// Message id and where it was right-clicked.
@@ -156,6 +162,7 @@ pub struct App {
     pub status: String,
     pub notice: String,
     pub ussd: Ussd,
+    pub schedule_error: String,
     pub overlay: Overlay,
     pub scroll: Scroll,
     pub dragging: Option<Hit>,
@@ -283,7 +290,8 @@ impl App {
         }
     }
 
-    fn send(&mut self) {
+    /// Now, or at the given time.
+    fn send(&mut self, at: Option<simplesms::model::Time>) {
         let body = self.fields.text(Field::Composer);
         let to = if self.composing_new {
             self.fields.text(Field::Recipient)
@@ -305,15 +313,64 @@ impl App {
                 return;
             }
         };
-        let queued = self.queue.enqueue(&number, &body);
+        let queued = match at {
+            Some(at) => self.queue.enqueue_at(&number, &body, at),
+            None => self.queue.enqueue(&number, &body),
+        };
         let Some(id) = self.report(queued) else { return };
         let segments = simplesms::segments::measure(&body).segments;
-        self.status = format!("Queued message #{id} to {number} ({segments} segment(s))");
+        self.status = match at {
+            Some(at) => format!(
+                "Message #{id} to {number} is scheduled for {}",
+                at.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M")
+            ),
+            None => format!("Queued message #{id} to {number} ({segments} segment(s))"),
+        };
         self.fields.set_text(Field::Composer, "");
         self.fields.set_text(Field::Recipient, "");
         self.composing_new = false;
         self.selected = Some(simplesms::phone::to_key(&number, &self.home()));
         self.scroll.thread = 0.0;
+        self.refresh();
+    }
+
+    fn fill_schedule(&mut self, at: chrono::DateTime<chrono::Local>) {
+        self.fields.set_text(Field::ScheduleDate, &at.format("%d/%m/%Y").to_string());
+        self.fields.set_text(Field::ScheduleTime, &at.format("%H:%M").to_string());
+        self.schedule_error.clear();
+    }
+
+    fn confirm_schedule(&mut self) {
+        if self.overlay != Overlay::Schedule {
+            return;
+        }
+        if self.fields.text(Field::Composer).trim().is_empty() {
+            self.schedule_error = "Type a message first.".into();
+            return;
+        }
+        let date = self.fields.text(Field::ScheduleDate);
+        let time = self.fields.text(Field::ScheduleTime);
+        match parse_schedule(&date, &time, chrono::Local::now()) {
+            Ok(at) => {
+                self.overlay = Overlay::None;
+                self.send(Some(at));
+            }
+            Err(e) => self.schedule_error = e.into(),
+        }
+    }
+
+    /// Cancels a scheduled message and gives its text back for editing.
+    fn unschedule(&mut self, id: i64) {
+        let body = self.messages.iter().find(|m| m.id == id).map(|m| m.body.clone());
+        let cancelled = lock(&self.repo).cancel_scheduled(id);
+        if self.report(cancelled) == Some(true) {
+            self.status = "Scheduled message cancelled.".into();
+            if let Some(body) = body.filter(|_| self.fields.text(Field::Composer).trim().is_empty()) {
+                self.fields.set_text(Field::Composer, &body);
+            }
+        } else {
+            self.status = "Too late to cancel: the message is already on its way.".into();
+        }
         self.refresh();
     }
 
@@ -494,6 +551,9 @@ impl App {
             hit,
             Hit::None
                 | Hit::EmojiPick(_)
+                | Hit::ScheduleIn(_)
+                | Hit::ScheduleTomorrow
+                | Hit::ScheduleConfirm
                 | Hit::UssdSend
                 | Hit::UssdAnswer
                 | Hit::UssdCancel
@@ -546,6 +606,17 @@ impl App {
                 Overlay::Confirm(Confirm::Threads(keys, _)) => self.delete_threads(&keys),
                 _ => {}
             },
+            Hit::ScheduleOpen => {
+                self.fill_schedule(chrono::Local::now() + chrono::Duration::hours(1));
+                self.overlay = Overlay::Schedule;
+            }
+            Hit::ScheduleIn(hours) => self.fill_schedule(chrono::Local::now() + chrono::Duration::hours(hours)),
+            Hit::ScheduleTomorrow => {
+                self.fill_schedule(chrono::Local::now() + chrono::Duration::days(1));
+                self.fields.set_text(Field::ScheduleTime, "09:00");
+            }
+            Hit::ScheduleConfirm => self.confirm_schedule(),
+            Hit::Unschedule(id) => self.unschedule(id),
             Hit::OpenUssd => self.open_ussd(),
             Hit::UssdSend => {
                 if let Some(code) = self.typed_code() {
@@ -687,7 +758,7 @@ impl App {
                 self.scroll.emoji = 0.0;
             }
             Hit::EmojiPick(emoji) => self.fields.insert(Field::Composer, &emoji),
-            Hit::Send => self.send(),
+            Hit::Send => self.send(None),
             Hit::PanelSizer | Hit::ComposerSizer => self.dragging = Some(hit),
             Hit::AddContact => {
                 self.edit_contact(Contact::default());

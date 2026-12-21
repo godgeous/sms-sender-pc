@@ -31,6 +31,11 @@ fn initials(name: &str) -> String {
         .collect()
 }
 
+/// Waiting for a time the user chose.
+fn is_scheduled(m: &Message) -> bool {
+    m.status == Status::Pending && m.scheduled_at.is_some()
+}
+
 struct Frame {
     fields: Vec<(Field, Rect)>,
 }
@@ -168,12 +173,14 @@ impl App {
                 Some(self.menu(x, y, items, width, height))
             }
             Overlay::Confirm(what) => Some(self.confirm_panel(&what, width, height)),
+            Overlay::Schedule => Some(self.schedule_panel(&mut frame, right)),
             Overlay::Ussd => {
                 self.ussd_panel(&mut frame, width, height);
                 None
             }
         };
-        if let Some(r) = overlay {
+        // The schedule panel has fields of its own, which must survive this.
+        if let Some(r) = overlay.filter(|_| self.overlay != Overlay::Schedule) {
             frame.fields.retain(|(_, f)| f.clip(r).w == 0.0 || f.clip(r).h == 0.0);
         }
         let scale = self.dpi / 96.0;
@@ -450,7 +457,11 @@ impl App {
         self.canvas.fill(send, t.accent, 20.0);
         self.canvas.line("➤", send, Font { size: 16.0, bold: false }, 0xFFFFFF, Align::Center);
         self.hit(send, Hit::Send);
-        self.field(frame, Field::Composer, Rect::new(row.x + 48.0, row.y, row.w - 96.0, row.h));
+        let later = Rect::new(send.x - 48.0, send.y, 40.0, 40.0);
+        self.canvas.fill(later, mix(t.card, t.text, 6), 20.0);
+        self.canvas.line("🕒", later, Font { size: 18.0, bold: false }, t.text, Align::Center);
+        self.hit(later, Hit::ScheduleOpen);
+        self.field(frame, Field::Composer, Rect::new(row.x + 48.0, row.y, row.w - 144.0, row.h));
         let mut edge = row.y;
 
         if self.composing_new {
@@ -472,7 +483,7 @@ impl App {
         let meta_width = self.canvas.measure(&self.meta(m), Font { size: 11.0, bold: false }, 1000.0).0;
         let mut width = tw.max(meta_width);
         let mut height = th + 10.0 * 2.0 + 20.0;
-        if m.status == Status::Failed {
+        if m.status == Status::Failed || is_scheduled(m) {
             width = width.max(meta_width + 80.0);
             height += 6.0;
         }
@@ -492,7 +503,10 @@ impl App {
             Status::Failed => "   Failed",
             Status::Received => "",
         };
-        format!("{}{status}", m.time_label())
+        match m.scheduled_at.filter(|_| is_scheduled(m)) {
+            Some(at) => format!("Scheduled for {}", at.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M")),
+            None => format!("{}{status}", m.time_label()),
+        }
     }
 
     fn bubbles(&mut self, view: Rect) {
@@ -532,6 +546,13 @@ impl App {
                 self.canvas.fill(retry, mix(colour, 0xFFFFFF, 25), 6.0);
                 self.canvas.line("Retry", retry, Font { size: 12.0, bold: false }, 0xFFFFFF, Align::Center);
                 self.hit(retry.clip(view), Hit::Retry(m.id));
+                ty += 6.0;
+            }
+            if is_scheduled(m) {
+                let cancel = Rect::new(bubble.right() - 76.0, ty - 2.0, 62.0, 22.0);
+                self.canvas.fill(cancel, mix(colour, 0xFFFFFF, 25), 6.0);
+                self.canvas.line("Cancel", cancel, Font { size: 12.0, bold: false }, 0xFFFFFF, Align::Center);
+                self.hit(cancel.clip(view), Hit::Unschedule(m.id));
                 ty += 6.0;
             }
             if !m.error.is_empty() {
@@ -738,6 +759,43 @@ impl App {
         let content = y - top;
         self.scroll.ussd = self.scroll.ussd.clamp(0.0, (content - view.h).max(0.0));
         self.scrollbar(view, content, self.scroll.ussd);
+    }
+
+    fn schedule_panel(&mut self, frame: &mut Frame, right: Rect) -> Rect {
+        let t = self.theme;
+        let lh = self.line_height();
+        let h = lh + 12.0;
+        let w = 340.0f32.min(right.w - 20.0);
+        let height = h * 3.0 + lh * 3.0 + 56.0;
+        let anchor = self.hits.iter().find(|(_, hit)| *hit == Hit::ScheduleOpen).map_or(right, |(r, _)| *r);
+        // Above the message box, which would otherwise be hidden behind it.
+        let top = frame.fields.iter().find(|(f, _)| *f == Field::Composer).map_or(anchor.y, |(_, r)| r.y - 8.0);
+        let panel = Rect::new(right.right() - w - 10.0, (top - height - 8.0).max(8.0), w, height);
+        // Edit controls always sit above drawing, so hide any the panel covers.
+        frame.fields.retain(|(_, f)| f.clip(panel).w == 0.0 || f.clip(panel).h == 0.0);
+        self.canvas.fill(panel, t.card, 8.0);
+        self.canvas.stroke(panel, mix(t.stroke, t.text, 20), 8.0);
+        self.hit(panel, Hit::None);
+        let inner = panel.inset(12.0);
+        let half = (inner.w - GAP) / 2.0;
+
+        self.canvas.line("Send later", Rect::new(inner.x, inner.y, inner.w, lh), Font { bold: true, ..self.font() }, t.text, Align::Left);
+        let mut y = inner.y + lh + GAP;
+        self.button(Rect::new(inner.x, y, half, h), "In 1 hour", Hit::ScheduleIn(1), true, false);
+        self.button(Rect::new(inner.x + half + GAP, y, half, h), "Tomorrow 9:00", Hit::ScheduleTomorrow, true, false);
+        y += h + GAP;
+        self.canvas.line("Date", Rect::new(inner.x, y, half, lh), self.small(), t.secondary, Align::Left);
+        self.canvas.line("Time", Rect::new(inner.x + half + GAP, y, half, lh), self.small(), t.secondary, Align::Left);
+        y += lh + 2.0;
+        self.field(frame, Field::ScheduleDate, Rect::new(inner.x, y, half, h));
+        self.field(frame, Field::ScheduleTime, Rect::new(inner.x + half + GAP, y, half, h));
+        y += h + GAP;
+        self.button(Rect::new(inner.x, y, inner.w, h), "Schedule", Hit::ScheduleConfirm, true, true);
+        y += h + 6.0;
+        let note = if self.schedule_error.is_empty() { "The app must be running then." } else { &self.schedule_error };
+        let colour = if self.schedule_error.is_empty() { t.secondary } else { 0xE5484D };
+        self.canvas.line(note, Rect::new(inner.x, y, inner.w, lh), self.small(), colour, Align::Left);
+        panel
     }
 
     fn emoji_panel(&mut self, right: Rect) -> Rect {

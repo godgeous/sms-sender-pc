@@ -1,5 +1,9 @@
 //! How a send attempt ended.
 
+use chrono::{DateTime, Duration, Local, NaiveDate, NaiveTime, Utc};
+
+use crate::model::Time;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SendResult {
     Sent,
@@ -19,6 +23,21 @@ pub fn classify(unclassified: bool, network_cause: i32, modem_says_transient: bo
     }
 }
 
+/// Reads the date (day/month/year) and 24-hour time typed for a scheduled message.
+pub fn parse_schedule(date: &str, time: &str, now: DateTime<Local>) -> Result<Time, &'static str> {
+    let date = NaiveDate::parse_from_str(date.trim(), "%d/%m/%Y").map_err(|_| "Enter the date as day/month/year.")?;
+    let time = NaiveTime::parse_from_str(time.trim(), "%H:%M").map_err(|_| "Enter the time as 24-hour hours:minutes.")?;
+    // The hour skipped when clocks go forward does not exist.
+    let at = date.and_time(time).and_local_timezone(Local).earliest().ok_or("That time does not exist here.")?;
+    if at <= now {
+        return Err("Choose a time in the future.");
+    }
+    if at > now + Duration::days(366) {
+        return Err("Choose a time within a year.");
+    }
+    Ok(at.with_timezone(&Utc))
+}
+
 /// A USSD code is digits, `*` and `#`, starting with `*` or `#` and ending with `#`.
 pub fn is_plausible_ussd(code: &str) -> bool {
     let code = code.trim();
@@ -36,6 +55,19 @@ pub fn default_balance_code(country: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schedule_times() {
+        let now = Local::now();
+        let later = now + Duration::hours(2);
+        let text = |f: &str| later.format(f).to_string();
+        let at = parse_schedule(&text("%d/%m/%Y"), &text("%H:%M"), now).unwrap();
+        assert!((at - now.with_timezone(&Utc)).num_minutes() >= 59);
+        assert!(parse_schedule("01/01/2000", "10:00", now).is_err());
+        assert!(parse_schedule("31/02/2030", "10:00", now).is_err());
+        assert!(parse_schedule(&text("%d/%m/%Y"), "25:00", now).is_err());
+        assert!(parse_schedule("01/01/2099", "10:00", now).is_err());
+    }
 
     #[test]
     fn classification() {
