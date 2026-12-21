@@ -92,6 +92,7 @@ cargo build --release
 |---|---|
 | Surface Pro X | ARM64 |
 | Lenovo ThinkPad X13s | ARM64 |
+| Samsung Galaxy Book Go | ARM64 |
 | Surface Go 2 | x64 |
 | ThinkPad T14s Gen 4 | x64 |
 
