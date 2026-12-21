@@ -49,11 +49,16 @@ Needs Rust and Visual Studio Build Tools with the Windows SDK.
 cargo build --release
 ```
 
-## Status
+## Tested on
 
-This is an early release. It has not yet been widely tested on real modems and networks,
-and the ARM64 build has not been tried on an ARM computer. Reports of what works and what
-does not are welcome.
+| Device | Version |
+|---|---|
+| Surface Pro X | ARM64 |
+| Lenovo ThinkPad X13s | ARM64 |
+| Surface Go 2 | x64 |
+| ThinkPad T14s Gen 4 | x64 |
+
+Reports from other devices and networks are welcome.
 
 ## Licence
 
