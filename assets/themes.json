@@ -1,0 +1,27 @@
+[
+  {
+    "name": "Sage", "mode": "dark",
+    "background": "#1E2622", "card": "#27322C", "stroke": "#35443B",
+    "accent": "#5E8C6A", "incoming": "#3A4A40", "outgoing": "#47705A"
+  },
+  {
+    "name": "Dusk", "mode": "dark",
+    "background": "#241F2B", "card": "#2F2938", "stroke": "#40374C",
+    "accent": "#8A6BA8", "incoming": "#443A51", "outgoing": "#6C5488"
+  },
+  {
+    "name": "Harbour", "mode": "dark",
+    "background": "#1B242C", "card": "#24303A", "stroke": "#33434F",
+    "accent": "#4E86A6", "incoming": "#374854", "outgoing": "#3C6C88"
+  },
+  {
+    "name": "Clay", "mode": "dark",
+    "background": "#2A211E", "card": "#362A26", "stroke": "#4A3A33",
+    "accent": "#B06A52", "incoming": "#4C3C35", "outgoing": "#8F5442"
+  },
+  {
+    "name": "Sand", "mode": "light",
+    "background": "#EFE7D6", "card": "#FBF7EE", "stroke": "#E0D3BA",
+    "accent": "#94703F", "incoming": "#6F675B", "outgoing": "#8A6538"
+  }
+]
